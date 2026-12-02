@@ -720,6 +720,62 @@ export class Supervisor {
   static run(serviceName: string): Promise<void>;
 }
 
+export interface GatewayLanConfig {
+  enabled?: boolean;
+  interface?: string;
+}
+
+export interface GatewayRouteConfig {
+  /**
+   * Hostname routed by the local gateway (e.g. 'studio.webspresso.localhost', 'otelia.test', 'studio.local').
+   */
+  domain: string;
+
+  /**
+   * Fixed upstream target URL (e.g. 'http://127.0.0.1:3030').
+   * Omit for dynamic dev-server routes managed by the Vite plugin (`unitup/vite`).
+   */
+  target?: string;
+
+  /**
+   * Explicitly opt in to LAN exposure (and mDNS announcement for `.local` domains).
+   * @default false
+   */
+  lan?: boolean | GatewayLanConfig;
+
+  /**
+   * Whether custom non-`.localhost`/non-`.local` domains should be managed in the OS hosts file.
+   */
+  hosts?: boolean;
+}
+
+export interface UnitupProjectConfig {
+  name?: string;
+  group?: string;
+  script?: string;
+  command?: string;
+  runtime?: string;
+  runtimeArgs?: string[];
+  args?: string[];
+  env?: Record<string, string>;
+  envFile?: string;
+  restart?: string;
+  port?: number;
+  resources?: {
+    memoryHigh?: string;
+    memoryMax?: string;
+    memorySwapMax?: string;
+  };
+  deploy?: Record<string, unknown>;
+  services?: Record<string, Partial<CreateServiceOptions>>;
+  routes?: Record<string, GatewayRouteConfig>;
+}
+
+/**
+ * Type-safe identity helper for unitup.config.ts / unitup.config.js files.
+ */
+export function defineConfig<T extends UnitupProjectConfig>(config: T): T;
+
 export const defaultDeploymentManager: DeploymentManager;
 export const defaultRollbackManager: RollbackManager;
 

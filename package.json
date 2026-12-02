@@ -5,8 +5,34 @@
   "main": "src/index.js",
   "types": "./index.d.ts",
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./src/index.js",
+      "default": "./src/index.js"
+    },
+    "./vite": {
+      "types": "./vite.d.ts",
+      "import": "./src/vite.js",
+      "default": "./src/vite.js"
+    },
+    "./gateway": {
+      "types": "./gateway.d.ts",
+      "import": "./src/gateway/index.js",
+      "default": "./src/gateway/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "bin": {
     "unitup": "bin/unitup.js"
+  },
+  "peerDependencies": {
+    "vite": ">=4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
   },
   "scripts": {
     "test": "node --test",
@@ -58,5 +84,5 @@
   "engines": {
     "node": ">=20.0.0"
   },
-  "files": ["bin", "src", "index.d.ts", "README.md", "LICENSE", "CHANGELOG.md"]
+  "files": ["bin", "src", "index.d.ts", "vite.d.ts", "gateway.d.ts", "README.md", "LICENSE", "CHANGELOG.md"]
 }

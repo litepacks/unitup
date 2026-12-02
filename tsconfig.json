@@ -9,5 +9,5 @@
     "allowJs": true,
     "checkJs": false
   },
-  "include": ["index.d.ts", "types-test/index.ts"]
+  "include": ["index.d.ts", "vite.d.ts", "gateway.d.ts", "types-test/index.ts"]
 }
