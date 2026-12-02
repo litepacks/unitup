@@ -459,6 +459,7 @@ Usage:
   unitup list / unitup ls       List all services (--group <group>)
   unitup memory / unitup top    Show memory usage for all apps or a specific app
   unitup config                 Manage global configuration (--default-memory 1G)
+  unitup gateway <cmd>          Manage local domain gateway (setup, start, stop, status, apply, routes, hosts, doctor)
 
 Config Options:
   --config <path>        Path to custom project config file (defaults to unitup.config.json)
@@ -507,6 +508,18 @@ async function resolveTargetNames(target) {
  * @param {string[]} argv
  */
 export async function runCli(argv = process.argv.slice(2)) {
+  // Delegate `unitup gateway ...` lazily so core CLI never loads gateway/mDNS/Vite code
+  if (argv[0] === 'gateway') {
+    try {
+      const { runGatewayCli } = await import('./gateway/cli.js');
+      await runGatewayCli(argv.slice(1));
+    } catch (err) {
+      console.error(`Error: ${err.message}`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   const parsed = parseArgs(argv);
 
   if (parsed.flags.version) {

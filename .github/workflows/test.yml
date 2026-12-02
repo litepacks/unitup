@@ -32,8 +32,81 @@ jobs:
       - name: Type check TypeScript definitions
         run: npx tsc --noEmit
 
+      - name: Lint and format check
+        run: npx biome check src/ test/
+
       - name: Run unit test suite
         run: npm test
+
+      - name: Verify Gateway CLI & Subpath Exports (Cross-Platform)
+        run: |
+          node bin/unitup.js gateway --help
+          node -e "import('./src/index.js').then((m) => { if (typeof m.defineConfig !== 'function') process.exit(1); })"
+          node -e "import('./src/vite.js').then((m) => { if (typeof m.unitup !== 'function') process.exit(1); })"
+          node -e "import('./src/gateway/index.js').then((m) => { if (typeof m.GatewayServer !== 'function') process.exit(1); })"
+
+      - name: Verify Packed Package Consumer Imports Without Vite (Cross-Platform)
+        shell: bash
+        run: |
+          node --input-type=module << 'EOF'
+          import { execFileSync } from 'node:child_process';
+          import fs from 'node:fs';
+          import os from 'node:os';
+          import path from 'node:path';
+
+          const isWin = process.platform === 'win32';
+          const npmCmd = isWin ? 'npm.cmd' : 'npm';
+          const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'unitup-ci-pack-'));
+          try {
+            const out = execFileSync(npmCmd, ['pack', '--pack-destination', tmp], {
+              encoding: 'utf8',
+              shell: isWin
+            }).trim();
+            const tgz = path.join(tmp, out.split(/\r?\n/).pop().trim());
+            const consumer = path.join(tmp, 'consumer');
+            fs.mkdirSync(consumer, { recursive: true });
+            fs.writeFileSync(
+              path.join(consumer, 'package.json'),
+              JSON.stringify({ name: 'ci-consumer', private: true, type: 'module' })
+            );
+            execFileSync(npmCmd, ['install', '--no-audit', '--no-fund', tgz], {
+              cwd: consumer,
+              stdio: 'inherit',
+              shell: isWin
+            });
+            execFileSync(
+              process.execPath,
+              [
+                '--input-type=module',
+                '-e',
+                "import { defineConfig } from 'unitup'; import { unitup } from 'unitup/vite'; import { GatewayServer } from 'unitup/gateway'; if (typeof defineConfig !== 'function' || typeof unitup !== 'function' || typeof GatewayServer !== 'function') process.exit(1);"
+              ],
+              { cwd: consumer, stdio: 'inherit' }
+            );
+            execFileSync(
+              process.execPath,
+              [path.join(consumer, 'node_modules/unitup/bin/unitup.js'), 'gateway', '--help'],
+              { cwd: consumer, stdio: 'inherit' }
+            );
+          } finally {
+            fs.rmSync(tmp, { recursive: true, force: true });
+          }
+          EOF
+
+      - name: Verify Packed Tarball Consumer Install (No Vite)
+        shell: bash
+        run: |
+          PACK_DIR="$(mktemp -d)"
+          trap 'rm -rf "$PACK_DIR"' EXIT
+          TGZ="$(npm pack --pack-destination "$PACK_DIR" | tail -n 1 | tr -d '\r')"
+          mkdir -p "$PACK_DIR/consumer"
+          printf '{"name":"consumer","version":"1.0.0","type":"module"}\n' > "$PACK_DIR/consumer/package.json"
+          cd "$PACK_DIR/consumer"
+          npm install --no-audit --no-fund "$PACK_DIR/$TGZ"
+          node -e "import('unitup').then((m) => { if (typeof m.defineConfig !== 'function') process.exit(1); })"
+          node -e "import('unitup/vite').then((m) => { if (typeof m.unitup !== 'function') process.exit(1); })"
+          node -e "import('unitup/gateway').then((m) => { if (typeof m.GatewayServer !== 'function') process.exit(1); })"
+          npx unitup gateway --help >/dev/null
 
       - name: Run Native & Multi-Runtime Tests (Unix)
         if: runner.os != 'Windows'

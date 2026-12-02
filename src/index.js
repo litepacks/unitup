@@ -138,7 +138,20 @@ const enable = (name, opts) => defaultManager.enable(name, opts);
 const disable = (name, opts) => defaultManager.disable(name, opts);
 const platform = (targetPlatform) => getPlatformCapabilities(targetPlatform);
 
+/**
+ * Type-safe identity helper for unitup.config.ts / unitup.config.js files.
+ * Kept self-contained here so importing `unitup` never loads gateway, Vite, or mDNS modules.
+ *
+ * @template T
+ * @param {T} config
+ * @returns {T}
+ */
+function defineConfig(config) {
+  return config;
+}
+
 export {
+  defineConfig,
   // Unified cross-platform API
   install,
   uninstall,

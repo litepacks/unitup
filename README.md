@@ -859,6 +859,209 @@ unitup restart @default
 
 ---
 
+## Local Domain Gateway & Vite Plugin (`unitup/vite`)
+
+`unitup` includes an optional, zero-dependency local domain **gateway** module and a thin Vite plugin (`unitup/vite`) so every project on your machine can keep a stable local URL even when dev-server ports shift.
+
+- **Completely isolated from OS services**: The gateway maintains its own route registry, user-scoped local control IPC (Unix socket `0600` / Windows Named Pipe + per-instance token), and start/stop lifecycle under `~/.config/unitup/gateway/`. It is never registered in Unitup's managed OS services (`unitup ls`) and never starts or stops your application processes.
+- **Optional Vite peer dependency**: Importing `unitup` never loads Vite, gateway, or mDNS code. Projects without Vite can still use fixed-target gateway routes (`unitup gateway apply`) and all existing `unitup` service commands.
+- **Full streaming & WebSocket support**: Streams HTTP responses, Server-Sent Events (SSE), WebSocket upgrades, and Vite HMR across different gateway and upstream ports.
+- **Three domain modes**:
+  1. `*.localhost` (default): Machine-local only (IPv4 `127.0.0.1` + IPv6 `::1`), zero hosts-file edits required.
+  2. Custom domains (e.g. `otelia.test`): Managed explicitly via `unitup gateway hosts add|remove|list` (preserving all existing hosts content and line endings; Vite never prompts for root/admin).
+  3. `*.local` LAN sharing: Explicitly enabled per route with `lan: true`. Announces on the selected LAN interface via built-in mDNS and binds an isolated LAN listener that **only** serves LAN-shared routes (forged `Host` headers cannot reach machine-private routes).
+
+### Gateway CLI Commands
+
+```bash
+# One-time machine setup (saves default port preference; defaults to 80 or --port 8080)
+unitup gateway setup
+unitup gateway setup --port 8080
+
+# Start / stop / inspect the local gateway
+unitup gateway start
+unitup gateway start --port 8080
+unitup gateway status
+unitup gateway stop
+
+# Apply static routes from project config (idempotent, prunes removed routes for this project)
+unitup gateway apply
+
+# Inspect active routes (actual URL, upstream, project, scope, status)
+unitup gateway routes
+
+# Diagnose DNS/hosts resolution, gateway listener, route match, and upstream connectivity
+unitup gateway doctor
+
+# Explicitly manage custom domains (e.g. otelia.test) in the OS hosts file
+unitup gateway hosts add otelia.test
+unitup gateway hosts list
+unitup gateway hosts remove otelia.test
+```
+
+> If port `80` is available, URLs are portless (`http://studio.webspresso.localhost`). If port `80` is occupied or requires privileges, `unitup` reports the exact reason and shows `unitup gateway start --port 8080`, displaying URLs with the active port (`http://studio.webspresso.localhost:8080`).
+
+---
+
+### Example 1: Single-Route Vite Project
+
+**One-time machine setup:**
+```bash
+unitup gateway setup
+unitup gateway start
+# (If port 80 requires privileges or is busy: unitup gateway setup --port 8080 && unitup gateway start)
+```
+
+**Project files:**
+
+`unitup.config.ts`:
+```ts
+import { defineConfig } from 'unitup';
+
+export default defineConfig({
+  routes: {
+    studio: {
+      domain: 'studio.webspresso.localhost',
+    },
+  },
+});
+```
+
+`vite.config.ts`:
+```ts
+import { defineConfig } from 'vite';
+import { unitup } from 'unitup/vite';
+
+export default defineConfig({
+  plugins: [unitup()],
+});
+```
+
+**Daily development command:**
+```bash
+npm run dev
+# Open http://studio.webspresso.localhost (or http://studio.webspresso.localhost:8080)
+# Even if Vite shifts from 5173 -> 5174, the domain and HMR stay stable.
+```
+
+---
+
+### Example 2: Vite Frontend + Fixed Node API (Express / Hono / Feathers / Docker)
+
+**One-time machine setup:**
+```bash
+unitup gateway setup
+unitup gateway start
+```
+
+**Project files:**
+
+`unitup.config.ts`:
+```ts
+import { defineConfig } from 'unitup';
+
+export default defineConfig({
+  routes: {
+    studio: {
+      domain: 'studio.webspresso.localhost',
+    },
+    api: {
+      domain: 'api.webspresso.localhost',
+      target: 'http://127.0.0.1:3030',
+    },
+  },
+});
+```
+
+`vite.config.ts`:
+```ts
+import { defineConfig } from 'vite';
+import { unitup } from 'unitup/vite';
+
+export default defineConfig({
+  plugins: [unitup()],
+});
+```
+
+`api/server.js`:
+```js
+import http from 'node:http';
+
+http
+  .createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, path: req.url }));
+  })
+  .listen(3030, '127.0.0.1', () => {
+    console.log('API listening on http://127.0.0.1:3030');
+  });
+```
+
+**Daily development commands:**
+```bash
+# Terminal 1: Start your fixed-port API
+node api/server.js
+
+# Terminal 2: Start Vite (automatically registers `studio` AND reconciles static `api` route)
+npm run dev
+# Frontend: http://studio.webspresso.localhost
+# API:      http://api.webspresso.localhost
+```
+
+*(For projects without Vite, run `unitup gateway apply` to reconcile static routes with the running gateway.)*
+
+---
+
+### Example 3: Phone LAN Access via `.local` (mDNS)
+
+**One-time machine setup:**
+```bash
+# Select your Wi-Fi / LAN interface (e.g. en0 on macOS, wlan0/eth0 on Linux)
+unitup gateway setup --lan --lan-interface en0
+unitup gateway start --lan --lan-interface en0
+```
+
+**Project files:**
+
+`unitup.config.ts`:
+```ts
+import { defineConfig } from 'unitup';
+
+export default defineConfig({
+  routes: {
+    studio: {
+      domain: 'studio.local',
+      lan: true, // Explicitly opt-in to LAN sharing & mDNS announcement
+    },
+    admin: {
+      // Remains machine-local only; unreachable from LAN clients even with a forged Host header
+      domain: 'admin.webspresso.localhost',
+      target: 'http://127.0.0.1:4000',
+    },
+  },
+});
+```
+
+`vite.config.ts`:
+```ts
+import { defineConfig } from 'vite';
+import { unitup } from 'unitup/vite';
+
+export default defineConfig({
+  plugins: [unitup()],
+});
+```
+
+**Daily development command:**
+```bash
+npm run dev
+# On your phone (connected to the same Wi-Fi):
+# Open http://studio.local (or http://studio.local:8080 if gateway runs on 8080)
+# Vite stays safely bound to loopback while the gateway proxies LAN traffic only for `studio.local`.
+```
+
+---
+
 ## License
 
 [MIT](LICENSE)

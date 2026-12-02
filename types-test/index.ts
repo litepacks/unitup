@@ -1,7 +1,9 @@
+import type { GatewayDoctorReport, GatewayServerOptions, GatewayStatus } from '../gateway.d.ts';
 import type {
   AppMetadata,
   CreateServiceOptions,
   DoctorInfo,
+  GatewayRouteConfig,
   InstallServiceOptions,
   ListServiceItem,
   LogOptions,
@@ -9,8 +11,10 @@ import type {
   NormalizedServiceConfig,
   PlatformCapabilities,
   ServiceFailure,
-  ServiceStatus
+  ServiceStatus,
+  UnitupProjectConfig
 } from '../index.d.ts';
+import type { UnitupVitePlugin, UnitupVitePluginOptions } from '../vite.d.ts';
 
 // Compile-time type assertion checks for all exported interfaces
 function typeCheckTest() {
@@ -152,7 +156,57 @@ function typeCheckTest() {
     }
   };
 
-  console.log(options, installOpts, status, doctor, nodeDiag, list, failures, caps, logs, meta, norm);
+  const routeCfg: GatewayRouteConfig = {
+    domain: 'studio.webspresso.localhost',
+    lan: { enabled: true, interface: 'en0' }
+  };
+
+  const projectCfg: UnitupProjectConfig = {
+    services: {
+      api: { script: './server.js' }
+    },
+    routes: {
+      studio: routeCfg,
+      api: {
+        domain: 'api.webspresso.localhost',
+        target: 'http://127.0.0.1:3030'
+      }
+    }
+  };
+
+  const viteOpts: UnitupVitePluginOptions = {
+    route: 'studio',
+    config: './unitup.config.ts'
+  };
+
+  const gwOpts: GatewayServerOptions = {
+    port: 8080,
+    lanEnabled: false
+  };
+
+  const _vitePluginRef: UnitupVitePlugin | null = null;
+  const _gwStatusRef: GatewayStatus | null = null;
+  const _gwDoctorRef: GatewayDoctorReport | null = null;
+
+  console.log(
+    options,
+    installOpts,
+    status,
+    doctor,
+    nodeDiag,
+    list,
+    failures,
+    caps,
+    logs,
+    meta,
+    norm,
+    projectCfg,
+    viteOpts,
+    gwOpts,
+    _vitePluginRef,
+    _gwStatusRef,
+    _gwDoctorRef
+  );
 }
 
 typeCheckTest();
